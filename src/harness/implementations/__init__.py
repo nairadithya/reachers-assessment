@@ -8,5 +8,6 @@ enumerate and compare all of them:
 from .registry import REGISTRY, register  # noqa: F401
 
 from . import cv_kf  # noqa: E402,F401  (registers itself)
+from . import imm  # noqa: E402,F401  (registers itself)
 
 __all__ = ["REGISTRY", "register"]

@@ -15,6 +15,7 @@ aperiodic Cartesian), a scripted turn as the failure boundary.
         base.py             Tracker contract (initiate/predict_to/update/estimate/roll)
         registry.py         @register
         cv_kf.py            constant-velocity KF — the baseline
+        imm.py              interacting multiple model — CV + CT± bank
       cli.py                `uv run harness`
     data/events_seed7.npz   frozen dataset: every variant validates against this file
     info/                   documentation
