@@ -1,0 +1,20 @@
+[project]
+name = "harness"
+version = "0.1.0"
+description = "Q1: learned world models for multi-modal sensor tracking vs CV-KF baseline"
+readme = "README.md"
+authors = [
+    { name = "Adithya Nair", email = "adithyanair121@gmail.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "matplotlib>=3.11.1",
+    "numpy>=2.5.2",
+]
+
+[project.scripts]
+harness = "harness:main"
+
+[build-system]
+requires = ["uv_build>=0.12.5,<0.13.0"]
+build-backend = "uv_build"

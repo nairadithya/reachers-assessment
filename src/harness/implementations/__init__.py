@@ -1,0 +1,12 @@
+"""Tracker implementations.
+
+Importing this package makes every module here self-register, so the CLI can
+enumerate and compare all of them:
+
+    from harness.implementations import REGISTRY
+"""
+from .registry import REGISTRY, register  # noqa: F401
+
+from . import cv_kf  # noqa: E402,F401  (registers itself)
+
+__all__ = ["REGISTRY", "register"]
