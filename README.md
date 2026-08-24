@@ -16,8 +16,15 @@ aperiodic Cartesian), a scripted turn as the failure boundary.
         registry.py         @register
         cv_kf.py            constant-velocity KF — the baseline
         imm.py              interacting multiple model — CV + CT± bank
+        kalmannet.py        learned residual gain (GRU) inside the EKF loop
+        horizonnet.py       learned predict step: f(s, T) rate-field flow,
+                            horizon ladder + composition-gap trust signal
       cli.py                `uv run harness`
     data/events_seed7.npz   frozen dataset: every variant validates against this file
+    data/kalmannet.pt       trained kalmannet weights (retrain: python -m
+                            harness.implementations.kalmannet, ~50 min CPU)
+    data/horizonnet.pt      trained horizonnet weights (retrain: python -m
+                            harness.implementations.horizonnet, ~25 min CPU)
     info/                   documentation
       guide.typ/.pdf        textbook: Part I concepts, Part II reading guide
       guide_figures.py      regenerates info/figures/*.png from the live demo run
