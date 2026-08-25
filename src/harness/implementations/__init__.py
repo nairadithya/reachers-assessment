@@ -13,5 +13,6 @@ from . import kalmannet  # noqa: E402,F401  (registers itself)
 from . import horizonnet  # noqa: E402,F401  (registers itself)
 from . import sensornet  # noqa: E402,F401  (registers itself)
 from . import ensnet  # noqa: E402,F401  (registers itself)
+from . import bearing  # noqa: E402,F401  (registers itself)
 
 __all__ = ["REGISTRY", "register"]
