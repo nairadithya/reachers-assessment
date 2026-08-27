@@ -5,3 +5,4 @@ __pycache__/
 
 # tooling workspace
 /.agent-shell/
+/info/

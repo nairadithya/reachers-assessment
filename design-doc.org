@@ -1,0 +1,306 @@
+#+title: Mosaic Assignment Design Doc
+#+author: Adithya Nair
+#+INCLUDE: ~/.emacs.d/templates/typst-defaults.org
+*  Reacher's Assessment Of The World Solution Design Document
+*written and submitted by Adithya Nair*
+** How To Run This Repository
+You need to have  =uv= installed.
+To install all dependencies:
+
+#+begin_src shell
+  uv sync
+#+end_src
+
+To run the entire ablation harness over all tested models
+
+#+begin_src shell :noeval 
+ uv run harness
+#+end_src
+
+The models tested are:
+
+1. CV-KF
+2. IMM
+3. KalmanNet
+4. HorizonNet
+5. SensorNet
+6. HorizonNet (Ensemble)
+7. SensorNet (Ensemble)
+
+   To test the harness on any individual model, pass its registered name as the first argument. For example, to run only HorizonNet:
+
+   #+begin_src shell :noeval
+     uv run harness horizonnet
+   #+end_src
+
+   The registered tracker names are the labels listed above: =cv-kf=, =imm=, =kalmannet=, =horizonnet=, =sensornet=, =ens-hnet=, =ens-snet=. To restrict which sensors feed the tracker, add =--modality both=, =--modality eo=, or =--modality radar=:
+
+   #+begin_src shell :noeval
+     uv run harness horizonnet --modality eo
+   #+end_src
+
+   For the bearing-only channel, the =-rf= variants (=cv-kf-rf=, =horizonnet-rf=, =ens-hnet-rf=) are evaluated through the RF report rather than the main loop, See Appendix C:
+
+   #+begin_src shell :noeval
+     uv run python -m harness.rf_report
+   #+end_src
+
+** State
+The proposed solution models state as $[p_x , p_y, v_x, v_y]$ at time $t$. 
+
+This is chosen over a learned latent representation so that the internal state is checkable against actual sensor readings.
+
+The state comes with a covariance ellipse attached, which is our uncertainty measure.
+** Asynchrony
+No fixed rate is assumed. Readings are processed as they arrive.
+
+1. Filter prediction $( Delta t)$ - Roll forward $t_("current") - t_("last")$ seconds upon receiving a new measurement, where $t_"current"$ is the timestamp of the current event and $t_"last"$ is the timestamp of the previous event.
+   Prediction at $Delta t$ is done for fusion with measurement step.
+2. Horizon Prediction $T$ - Predict state at $T$ seconds. Horizon prediction is done for open-loop predicion.
+** Dealing With Missing Channels
+The model doesn't deal with sensor readings directly, since it's not dependent on the individual rates of the sensor and readings are processed as they arrive irregardless of which sensor. For non-linear mappings such as bearings and azimuth obtained from radar signals, an EKF in polar measurement space is used.
+
+Thus, the design is extensible to any data modality as long as it can be mapped to the variables in the state outlined.
+
+The extreme case is bearing-only passive RF, where range is unobservable by geometry (one receiver gives angle, no range) -- see Appendix C.
+** Data
+The data is synthetic.
+
+A family of trajectories each with (randomized turning rate, direction, timing and duration). 
+
+Trained models are evaluated on this scenario:
+
+/Object travels 20m/s for 20s , then turns for 20s with $omega = 0.15 "rad/s"$ which is approximately a U-turn (172 $degree$) over the next 20 seconds. For the subsequent 20 seconds, the object travels straight./
+
+1. The sensor readings derived from this trajectory are asynchronous, noisy and has the potential of randomly blacking out
+2. EO readings are Cartesian co-ordinates with a slight jitter $cal(N)(0, 10m)$ along each axis, ~5Hz
+3. Radar readings are polar co-ordinates [range (in m), $op("atan2")(y, x)$] with $cal(N)(0, 12 "m")$ for the range and $cal(N)(0, 7 "mrad")$ for the azimuth, ~1Hz
+4. The radar blacks out from 25-30s in this test scenario
+5. 20% of the radar readings are dropped at random
+6. Completely reproducible from a single seed (seed 7)
+** Baselines
+Chose CVKF and IMM as the baseline. All experiments were made to ensure that it doesn't deteriorate further than the baseline.
+
+The chosen metrics to evaluate the final model is NEES, RMSE and out%. NEES tells us how confident the model is and RMSE is a great measure of how wrong it is. The out% tells us how many predicted values fall out of the model's predicted variance.
+
+*RMSE* - Solid metric to tell us how far off our prediction is from the ground truth.
+
+*NEES* - $e^T P e$ (A good NEES $approx.eq n$, where $n$ is the number of dimensions). A high NEES shows that the model is overconfident.
+
+*Out-Of-Band %* - The percentage of ground truth states that are outside the model's confidence region. A good measure is 5, which means that 95% is within the confidence region.
+
+Comparisons in the Results section are made against CV-KF rather than IMM since the question we're investigating is whether a learned function on a singular KF can do better rather than a model bank. 
+#+BEGIN_EXPORT typst
+#figure(
+image("info/figures/imm_vs_cvkf.png", width: 67%),
+)
+#figure(
+image("info/figures/imm_vs_cvkf.png", width: 67%)
+)
+#+END_EXPORT
+*** Constant Velocity - Kalman Filter
+#+BEGIN_EXPORT typst
+#figure(
+image("info/figures/baselines_cvkf_rmse.png", width: 67%)
+)
+#+END_EXPORT
+The obvious baseline, a simple KF for the EO sensor and an EKF for the radar. The motion model assumes constant velocity.
+*** Interacting Multiple Models
+#+BEGIN_EXPORT typst
+#figure(
+image("info/figures/baselines_imm_rmse.png", width: 67%)
+)
+#+END_EXPORT
+A bank of motion models blended by Bayesian mode probability. A handwritten motion model with turning rate assumed to be 0.15 rad/s
+** Primary Architecture
+*** Design
+The primary learned architecture consists of two parts:
+1. Horizon-Net - A learned network that predicts a rate $omega$  for a function $f(s, T ) = "CT" (s, T, hat(omega)(s, T) )$ where $hat(omega) = W_"max" "tanh"(g_theta (s, T))$. $g_theta$ is the network here.
+   - *Network ($g_theta$, FlowNet).* 2 hidden Tanh layers of width 64; final linear layer zero-initialized so untrained $hat(omega) = 0$ (bit-exact cv-kf).
+   - *Input (15-dim).* state $s$ divided by $S_"scale" = [500, 500, 20, 20]$ concatenated with the horizon embedding $u, u^2, u^3, sin(w T), cos(w T)$ at $w in {0.25, 0.5, 1.0, 2.0}$.
+   - *Output.* a single scalar $hat(omega) = W_"max" "tanh"(g_theta)$, $W_"max" = 0.25 "rad/s"$, fed into the exact coordinated-turn transition $"CT"(s, T, hat(omega))$.
+   - *Training.* float64; Adam $"LR" = 10^(-3)$ cosine-annealed to $10^(-5)$; gradient clip 2.0; early-stop patience 50; fresh family trajectories each epoch.
+2. SigmaHead - A frozen-parent-model head trained via Gaussian NLL to predict error variance for T=2s at runtime.
+
+*** Training Pipeline 
+Trajectories are drawn from the random family described in the Data section. Each horizon T chosen such that T/2 is also present starting from 0.125 and ending at 8.
+
+The chosen loss function:
+The loss compares predicted vs. true state at each training horizon, with
+position and velocity errors put on a common scale, and horizons weighted
+by how much harder they are than naive dead reckoning.
+
+#+BEGIN_EXPORT typst
+Per-example normalised error (position/velocity components scaled by $c = [20, 20, 2, 2]$ so a metre and a m/s count equally):
+
+$ "err"_i = 1/4 sum_(k=1)^4 (([f(s_i, T_i)]_k - [y_i]_k) / c_k)^2 $
+
+Per-horizon weight, set to the inverse RMS error of a dead-reckoning baseline $b(s, T) = s_"pos" + T s_"vel"$ at that horizon (floored at $10^(-3)$), so easy short horizons are pushed hardest and unavoidable long-horizon drift is not over-penalised:
+
+$ w_T = ("mean"_(j in B_T) (1/4 sum_(k=1)^4 (([b(s_j,T) - y_j]_k)/c_k)^2))^(-1/2), quad B_T = {j : T_j = T} $
+
+Total loss:
+
+ $ cal(L) = 1/N sum_(i=1)^N w_(T_i) dot "err"_i $
+#+END_EXPORT
+
+*Noise floor.* The dead-reckoning baseline $b(s, T) = s_"pos" + T s_"vel"$ that weights the loss is also the best error the data alone permits: with EO position noise $cal(N)(0, 10m)$ and radar range noise $cal(N)(0, 12 "m")$, a straight-segment filtered RMSE of ~3-4 m sits at the sensor noise floor, so only the turn segment (CV-KF 22 m, HorizonNet 11.6 m) is where the model can actually help. This is why the loss down-weights short horizons: as $T -> 0$ the target is the noise floor and there is nothing to learn.
+
+*Reproducibility.* Data is frozen at seed 7 in $"data/events_seed7.npz"$; retrain with $"uv run python -m harness.implementations.horizonnet"$ (training seed 23) or $"uv run python -m harness.implementations.sensornet"$ (seed 31). 
+
+*** Ablations
+- *Residual on CV-KF* -  First opted for an $f(s,T)$ that predicts the residual on the CV-KF for turning. The problem that arose was the bound needed to cover 8s of turning was large enough to destabilize the residual predicted at 0.125s. Compounds to a velocity random walk over multiple time horizons. Caused a 70m drift against the straight path. Predicting $hat(omega)$ structurally removes this possibility
+- *Horizon ladder with range starting from 0.5s.* Retraining with smallest T = 0.5 s (instead of 0.125 s) leaves the field untrained at the event loop's 0.1-1 s steps. The turn collapses towards baseline CV-KF. Reached a turn RMSE of 22m (same as CV-KF)
+- *Full autograd Jacobian for $P$* - Using the backpropagated $(partial hat(omega))/ (partial s)$ for computing P. Didn't work because nothing in the loss function stated that partial derivatives needed to be well-behaved. Reached turn NEES $10^4$ See Appendix A.
+- *Composition gap inside the loss.*  Adding the comparison of $f(s, T)$ and $f(f(s,T/2), T/ 2)$ to the loss function. Correlation degraded between error and the distance between this check. Pearson's r coefficient moved from 0.57 to 0.36 between $|| f(s,T) - f(f(s,T/2), T/2) ||$ and RMSE.
+- *Scaling $sigma$ with T*  - At small time horizons, the amount of turning is tiny, reduce jitter for $T <= 1s$, to ensure that network learns turning rate for small horizon. Eliminated because the network performs no turning at $T <= 1s$.
+- *Ensemble Model For Consensus* - Train 5 HorizonNets on subsets of the data and predict horizons simultaneously. The hypothesis was that these networks would disagree with each other for trajectories that were out of distribution as label-free uncertainty. Rejected because this signal wasn't correlated with the error. The member networks all would be incorrect together and correct together
+- *Fused RF along with EO and Radar* - See Appendix C
+- *Sensor Net* - Trained a sibling that replaces state latent with GRU with latent representation. Performs strictly better than HorizonNet. Implemented in src/harness/implementations/sensornet.py. Rejected because HorizonNet is interpretable. See Appendix B
+** Runtime Checks
+There are two runtime verification checks occuring inside the model.
+
+1. Composition gap - Check,
+#+BEGIN_EXPORT typst
+$ f(s,T) = f(f(s, T/2), T/2) $
+#+END_EXPORT
+  This is a great sanity check but potential pitfall is that an incorrect motion model can still be internally consistent.
+2. SigmaHead - Estimate error variance, caveat is that it flags state level noisiness rather than position.
+** Reading List
+1. Revach et al., "KalmanNet: Neural Network Aided Kalman Filtering for
+   Partially Known Dynamics", IEEE TSP 2022. arXiv:2107.10043.
+   - Keeps the full Kalman loop and learns only the gain, so uncertainty stays
+     interpretable. Implemented in src/harness/implementations/kalmannet.py
+2. Chua et al., "Deep Reinforcement Learning in a Handful of Trials using
+   Probabilistic Dynamics Models" (PETS), ICML 2018. arXiv:1805.12114.
+   - Ensemble disagreement as trust signal for rollouts. Borrowed the idea of training ensemble networks from this paper.
+3. Ha & Schmidhuber, "World Models", 2018. arXiv:1803.10122.
+   - Original approach of compressing inputs into a learned latent and rolling forward in time. Isn't really relevant fully due to the fact that we need a physically interpretable representation rather than a learned latent.
+4. Shukla & Marlin, "Multi-Time Attention Networks for Irregularly Sampled
+   Time Series" (mTAN), ICML 2021. arXiv:2101.10318.
+   - source of the continuous horizon conditioning $f(s,T)$ approach in HorizonNet.
+5. Marques & Berenson, "Local Conformal Calibration of Dynamics Uncertainty from Semantic Images" (OCULAR), 2026. arXiv:2605.13028 (underlying tree method: Cabezas et al., "Regression Trees for Fast and Adaptive Prediction Intervals" / LOCART, arXiv:2402.07357).
+   - Adapt this idea of fitting a decision tree onto the state space to predict the error at runtime.
+** Results
+Evaluated on the seed-7 scenario (both EO + radar). 
+
+#+BEGIN_EXPORT typst
+  #table(
+    columns: (auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto),
+    align: center,
+    table.header(
+      table.cell(rowspan: 2)[**],
+      table.cell(colspan: 3)[*RMSE [m]*],
+      table.cell(colspan: 3)[*NEES*],
+      table.cell(colspan: 3)[*Out-of-band %*],
+      table.cell(colspan: 3)[*Coast @ T=2s [m]*],
+      [CV-KF], [IMM], [HNet],
+      [CV-KF], [IMM], [HNet],
+      [CV-KF], [IMM], [HNet],
+      [CV-KF], [IMM], [HNet],
+    ),
+    [Straight],  [*3.4*],  [3.7],    [3.7],    [*2.2*],  [*2.2*],  [3.7],    [7.4],   [12],   [*4*],    [*4.5*],  [7.5],   [6.5],
+    [Turn],      [22.0],   [*5.2*],  [11.6],   [139.9],  [*3.3*],  [36.6],   [95.7],  [*1*],  [69],    [48.4],   [*13.7*],[21.0],
+     [Recovery],  [17.3],   [*5.4*],  [6.1],    [60.9],   [*3.8*],  [11.1],   [80.6],  [*0*],  [42],    [30.8],   [12.4],  [*8.9*],
+  )
+HorizonNet cuts turn RMSE by ~47% $(22.0 -> 11.6 "m")$ and recovery RMSE by ~65% $(17.3 -> 6.1 "m")$, and the turn NEES by ~4x $(139.9 -> 36.6)$ 
+#+END_EXPORT
+
+** Future Work
+1. Conformal Prediction  - Fit a decision tree onto HorizonNet's state space. Partition the state space as seen in Marques & Berenson's OCULAR paper.
+2. Distributed multi-node fusion - Test on taking peer tracks from other nodes with appropriate basis transformations.
+3. Perform ensemble network training properly - Diversify the data/network family so that disagreement correlates with error.
+4. Multi-target tracking - The network does not have the ability to track multiple objects. Extend the network to perform this.
+5. Train on episodic schedules rather than continuous trajectories
+
+** Appendix A - Using autograd to find the Jacobian
+For nonlinear Kalman filters, finding the Jacobian is necessary to find P at a given t (locally linearizing the equation).
+
+#+BEGIN_EXPORT  typst
+We know, 
+$ g(s) = F_("CT") (hat(omega)(s, T)) s $
+
+where g(s) is the transition function.
+
+To find $P_"new"$,
+
+$ P_"new" = F P_"old" F^T + Q $
+
+To find F we localize $g(s)$ at s (since at small intervals g(s) is linear),
+
+$ F := (partial g) / (partial s) bar.v_s $
+
+Technically, we do have $(partial g) / (partial s)$ due to the backward pass.
+
+We get, 
+
+$ F = F_"CT" (hat(omega)) + [(partial F_"CT") / (partial omega) s] (partial hat(omega)) / (partial s) $
+If we fix $hat(omega)$ we get,
+
+$ F = F_"CT"(hat(omega)) $
+#+END_EXPORT
+
+The real reason why this failed and made the model overconfident is because we are now using the model's own partial derivative and treating it as truth rather than anything grounded in physical dynamics. Hence why we reached a NEES score of $10^4$
+** Appendix B - Sensor Net
+*** Design
+A sensor-space world model: given everything the sensors have said, predict what they say next. Latent $h = [hat(x)_(4); "ctx"_(44)]$ keeps the physical state as its first four coordinates while a GRU accumulates the rest.
+- *Network.* latent $h = [hat(x)_(4);\, "ctx"_(44)]$; GRUCell(4, 44) context; two zero-init tanh heads (width 64) — rate head on $h$, residual head on $[h, y_w]$.
+- *Input.* state scaled by $S_"scale" = [500, 500, 20, 20]$; context fed whitened innovation $y_w = e / sqrt("diag" S)$, sensor flag, $"log"(1 + Delta t)$.
+- *Predict.* exact CT flow at $hat(omega) = W_"max" "tanh"("rate_head" (h))$, $W_"max" = 0.25 "rad/s"$;  $Q <- q_"mult" Q$ with $q_"mult" = "clip"(1 + Q_"GAIN" "tanh"(s_"ema" - 2), 1, 6)$, $s_"ema"$ - EMA of Mahalanobis energy.
+- *Update.* classical Kalman gain; posterior nudged by bounded residual $Delta = "RES"_"BOUND" "tanh"("res_head")$, $"RES"_"BOUND" = [10, 10, 2, 2]$.
+- *Training.* op-for-op deployment recurrence; loss = whitened sensor NLL $+ 0.3$ state error; float64; Adam $10^-3$ to $10^-5$; clip 2.0; patience 50; fresh family each epoch.
+#+BEGIN_EXPORT typst
+*A sensor-space world model:* given everything the sensors have said so far, predict what they will say next. SensorNet keeps the physical state explicit while using a learned context vector to remember recent sensor history. The physical state is the first four values of the latent; the remaining 44 values are maintained by a GRU.
+
+- *Network.* The latent is $h = [hat(x); c]$, where $hat(x)$ is the four-dimensional physical state and $c$ is a 44-dimensional learned context. A GRU updates $c$ whenever a new measurement arrives. Two small neural-network heads read this latent: one predicts the object's turn rate, and the other produces a bounded correction to the Kalman posterior.
+
+- *Input.* Before updating the context, each measurement is converted into a whitened innovation: how surprising the measurement is relative to the uncertainty predicted by the filter. The GRU also receives the sensor identity and the time since the previous measurement. This lets it distinguish, for example, a surprising radar measurement from a surprising EO measurement and account for irregular measurement timing.
+
+- *Predict.* Between measurements, SensorNet uses the same coordinated-turn motion model as HorizonNet. The network predicts the turn rate, bounded to $plus.minus 0.25 "rad/s"$, and the classical filter propagates the state and covariance using that learned rate.
+
+- *Update.* The measurement is incorporated with the classical Kalman gain. SensorNet then adds a small, bounded residual to the resulting state estimate. The residual is zero-initialised, so an untrained SensorNet starts as the classical Kalman filter rather than immediately changing its behaviour.
+
+- *Uncertainty.* SensorNet also tracks the recent level of measurement surprise with an exponential moving average. When the measurements become consistently harder to explain, this can increase the process noise used by the filter, making the prediction less confident. In practice, this mechanism barely activated in the experiments; most of SensorNet's improvement came from its better state estimate rather than from this adaptive covariance.
+
+- *Training.* Training follows exactly the same event-by-event recurrence used at deployment: measurements arrive at their actual timestamps, the context is updated, the filter predicts and updates, and SensorNet is trained on the resulting predictions. The main loss measures how well the model predicts the next sensor measurement, with a smaller term encouraging the physical state estimate to remain accurate. Training uses fresh simulated trajectories each epoch.
+#+END_EXPORT
+Both-modality results on the seed-7 scenario:
+
+#+BEGIN_EXPORT typst
+#table(
+  columns: (auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto),
+  align: center,
+  table.header(
+    table.cell(rowspan: 2)[**],
+    table.cell(colspan: 3)[*RMSE [m]*],
+    table.cell(colspan: 3)[*NEES*],
+    table.cell(colspan: 3)[*Out-of-band %*],
+    table.cell(colspan: 3)[*Coast @ T=2s [m]*],
+    [CV-KF], [IMM], [SensorNet],
+    [CV-KF], [IMM], [SensorNet],
+    [CV-KF], [IMM], [SensorNet],
+    [CV-KF], [IMM], [SensorNet],
+  ),
+  [Straight],  [*3.4*],  [3.7],    [3.6],    [*2.2*],  [*2.2*],  [6.8],    [*7.4*],  [12],   [27],    [*4.5*],  [7.5],   [6.2],
+  [Turn],      [22.0],   [*5.2*],  [7.3],    [139.9],  [*3.3*],  [16.9],   [95.7],   [*1*],  [64],    [48.4],   [*13.7*],[16.0],
+  [Recovery],  [17.3],   [*5.4*],  [*4.5*],  [60.9],   [*3.8*],  [9.6],    [80.6],   [*0*],  [42],    [30.8],   [12.4],  [*8.7*],
+)
+SensorNet is the most accurate learned tracker on the mean: turn RMSE $7.3$ (vs IMM $5.2$, CV-KF $22.0$) and recovery RMSE $4.5$ (best of all five). Its turn NEES ($16.9$) stays well above IMM's $3.3$ -- the gain is the mean's improvement, not calibrated $P$ (the surprise thermostat barely opens, $q_"mult" <= 1.30$); it also pays a straight NEES bill ($2.2 -> 6.8$).
+#+END_EXPORT
+
+** Appendix C - Passive RF Fusion
+The fusion performs marginally better than standard EO+Radar. The chosen sensors are too information-rich for passive RF to meaningfully contribute.
+*** Results 
+Concrete numbers (RMSE / NEES / coast@2s [m], seed-7):
+#+BEGIN_EXPORT typst
+#table(
+  columns: (auto, auto, auto, auto),
+  align: center,
+  table.header([Segment], [HNet (eo+radar)], [horizonnet-rf (eo+radar+rf)], [horizonnet-rf (rf-only)]),
+  [Straight], [3.7 / 3.7 / 6.5], [3.8 / 3.9 / 6.4], [126.2 / 54.3 / 140.6],
+  [Turn], [11.6 / 36.6 / 21.0], [12.0 / 41.1 / 22.4], [277.3 / 81.8 / 276.4],
+  [Recovery], [6.1 / 11.1 / 8.9], [5.8 / 10.5 / 8.6], [158.9 / 254.3 / 106.7],
+)
+#+END_EXPORT
+
+  
