@@ -633,7 +633,7 @@ class SensorNetTracker(Tracker):
         return x, self.P.copy()
 
     def rate(self, x, T=None):
-        """The learned turn rate [rad/s] for inspection (guide figures).
+        """The learned turn rate [rad/s] for inspection (figures).
         Uses the filed sensor history if x is one of this run's estimates,
         else evaluates with zero context (the geometry-only slice)."""
         h = self.beliefs.get(np.asarray(x, dtype=float).tobytes())
@@ -657,7 +657,7 @@ class SensorNetTracker(Tracker):
 
     def surprise(self):
         """Current EMA innovation energy — the trust channel exposed for
-        inspection (guide figures), centred at 2 = chi-square-2 mean."""
+        inspection (figures), centred at 2 = chi-square-2 mean."""
         return float(self.s_ema)
 
 

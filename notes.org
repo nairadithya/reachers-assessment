@@ -1,0 +1,10 @@
+Nested Learning
+Covariance Intersection / Mahalanobis Gating and Hungarian Distance
+* Own Class Of State Estimation Models
+** ML models based on classical sensor fusion
+Adaptable ML, while still being interpretable
+* Key Directions
+1. Future State Prediction
+        1. Low-latency
+        2. Multimodal
+        3. High mathematics

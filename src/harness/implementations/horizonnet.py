@@ -512,7 +512,7 @@ class HorizonNet(Tracker):
 
     def rate(self, x, T):
         """The learned turn rate at state x for horizon T [rad/s] — the
-        model's one number, exposed for inspection (guide figures)."""
+        model's one number, exposed for inspection (figures)."""
         with torch.no_grad():
             s = torch.tensor(np.asarray(x, dtype=float))[None, :]
             t = torch.tensor([float(T)], dtype=torch.float64)
@@ -564,7 +564,7 @@ class HorizonNet(Tracker):
 
         Not part of the Tracker contract; the composition check is a
         step-doubling error estimate of the learned flow, evaluated wherever
-        an honesty channel is wanted (see the guide's horizonnet chapter).
+        an honesty channel is wanted (see the horizonnet chapter of the write-up).
         """
         half = self._flow(x, T / 2.0)
         composed = self._flow(half, T / 2.0)

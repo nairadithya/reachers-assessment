@@ -27,7 +27,7 @@ runtime-detector audit — unobservability should be visible in published-P,
 NOT in innovation-sized surprises, because absence of information is not
 model error.
 
-Not ported (retraining required, prose in the guide): kalmannet's gain GRU
+    Not ported (retraining required, prose in the write-up): kalmannet's gain GRU
 eats fixed-width 2-D innovation features with two kind slots; sensornet /
 ens-snet's context GRU eats [y_w(2), radar, log_dt]. A 1-D channel needs an
 input-shape variant each, which crosses the handoff's cost line.

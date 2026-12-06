@@ -19,7 +19,7 @@ Sections, in order:
    [93, 97]%; per-rung rms-z shows WHERE any misfit lives.
 3. HS-A2/A3 trust block on the LIVE seed-7 run: sigma(s, 2 s), the
    composition gap, and the true 2 s coast error, all on the SAME events
-   with the SAME cut as the guide's gap/error scatter (t >= burn-in,
+    with the SAME cut as the gap/error scatter (t >= burn-in,
    t + T < DT_END; Pearson on logs, figure's own floors).
        HS-A2  sigma carries trust signal iff corr(sigma, error) >=
               corr(gap, error); a near-constant sigma CONFIRMS instead the
@@ -53,9 +53,9 @@ from .implementations import REGISTRY
 from .implementations import horizonnet as hz
 from .implementations import sigma_head as sh
 
-#: the horizon every hypothesis below is cut at (matches the guide's cuts).
+#: the horizon every hypothesis below is cut at (matches the reference cuts).
 T_SIGMA = 2.0
-#: log-floor constants of the guide's gap/error scatter, reused verbatim so
+#: log-floor constants of the gap/error scatter, reused verbatim so
 #: the two channels' correlations are measured identically.
 FLOOR_GAP, FLOOR_ERR, FLOOR_SIG = 1e-4, 1e-2, 1e-2
 #: HS-A3 materiality bar (pre-registered in HANDOFF_SIGMA_SWEEP §A.5).
@@ -185,7 +185,7 @@ def hs_a1(head, parent):
 
 
 def _trust_events(sig_trk):
-    """The guide-scatter cut, exactly: frozen both-run entries with
+    """The scatter cut, exactly: frozen both-run entries with
     t >= BURN_IN and t + T < DT_END."""
     log = loop.run_tracker(sig_trk, data.get_events(data.SEED))
     rows = []

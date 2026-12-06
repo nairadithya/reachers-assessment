@@ -2,7 +2,7 @@
 
 State [px, py, vx, vy]. Event-driven: predict to each measurement's own
 timestamp, then update (EKF step for polar radar, linear for EO position).
-The maths is derived in the guide (Part I).
+The maths is derived in Part I of the accompanying write-up.
 """
 import numpy as np
 
@@ -18,7 +18,7 @@ def F_of(dt):
 
 
 def Q_of(dt):
-    """White-noise-acceleration process noise (derived in the guide, Part I)."""
+    """White-noise-acceleration process noise (derived in Part I of the accompanying write-up)."""
     sigma_a = 0.5
     return sigma_a**2 * np.block([
         [dt**3 / 3 * np.eye(2), dt**2 / 2 * np.eye(2)],

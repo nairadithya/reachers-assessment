@@ -15,6 +15,7 @@ aperiodic Cartesian), a scripted turn as the failure boundary.
         base.py             Tracker contract (initiate/predict_to/update/estimate/roll)
         registry.py         @register
         cv_kf.py            constant-velocity KF — the baseline
+        svae.py             paper-faithful analytic-potential LDS-SVAE control
         imm.py              interacting multiple model — CV + CT± bank
         kalmannet.py        learned residual gain (GRU) inside the EKF loop
         horizonnet.py       learned predict step: f(s, T) rate-field flow,
@@ -24,6 +25,7 @@ aperiodic Cartesian), a scripted turn as the failure boundary.
         sigma_head.py       frozen-parent head: runtime error-variance estimate
       cli.py                `uv run harness`
     data/events_seed7.npz   frozen dataset: every variant validates against this file
+    data/svae_lds.pt        unsupervised LDS scale fit (retrain: python -m harness.implementations.svae)
     data/kalmannet.pt       trained kalmannet weights (retrain: python -m
                             harness.implementations.kalmannet, ~50 min CPU)
     data/horizonnet.pt      trained horizonnet weights (retrain: python -m
@@ -48,6 +50,7 @@ Other useful invocations:
 
     uv run harness                # every registered tracker, side by side
     uv run harness --modality radar
+    uv run python -m harness.implementations.svae --epochs 80
     typst compile info/guide.typ info/guide.pdf
     python3 info/guide_figures.py    # rebuild figures from the current code
 

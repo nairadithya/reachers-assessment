@@ -66,7 +66,7 @@ TURN_START_MIN = 12.0
 #: tolerance for the local-metrics == evals.metrics equivalence gate.
 METRICS_TOL = 1e-12
 #: fixed display/aggregation order; asserted to cover REGISTRY exactly.
-ORDER = ("cv-kf", "imm", "kalmannet", "horizonnet", "sensornet",
+ORDER = ("cv-kf", "svae-lds", "imm", "kalmannet", "horizonnet", "sensornet",
          "ens-hnet", "ens-snet", "cv-kf-rf", "horizonnet-rf", "ens-hnet-rf")
 MODALITIES = ("both", "eo", "radar")
 #: the frozen scenario as a segment list, for the equivalence gate.

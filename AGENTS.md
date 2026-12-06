@@ -5,8 +5,6 @@
     uv sync                          # install (python 3.13, numpy + matplotlib + torch-cpu)
     uv run harness --check-golden    # THE verification gate — run after any change
     uv run harness [tracker] [--modality both|eo|radar]
-    typst compile info/guide.typ info/guide.pdf
-    typst compile "info/Guide 2.typ" "info/Guide 2.pdf"   # learning guide (same frozen-run numbers)
     uv run python info/guide_figures.py                   # regenerate info/figures/*.png from live runs
     uv run python -m harness.implementations.kalmannet    # retrain (~50 min CPU)
     uv run python -m harness.implementations.horizonnet   # retrain (~25 min CPU)
@@ -135,7 +133,7 @@ ONLY in published-P audit, NEES 54 straight rf-only); HP4 NULL over eo+radar
 σθ ≲ 0.01 rad, not duty; radar-only helps only the matched-dynamics tracker,
 hnet −3.0/−3.7 m, not cv +0.2/+6.8). kalmannet/sensornet/ens-snet NOT
 ported (fixed-width GRU inputs → retraining; the predict-side modularity does
-not extend to update-side learning). Guide 2 chapter 23. Stretch deferred:
+not extend to update-side learning). the RF chapter (chapter 23). Stretch deferred:
 moving observer, sensornet-rf, Doppler.
 episodic EO (`data_episodes.py` + `episodes_report.py`, EPISODES_OFFSET 7
 chosen ONCE by shape criteria, frozen): the dense channel as an operator
@@ -162,7 +160,7 @@ flow's local error rises once silence persists, and the published-P audit
 stays CALIBRATED through the silence (horizonnet NEES 6.6 unwatched vs 17.4
 watched — nothing is unobservable while radar sweeps). Excluded: birth/death
 existence machinery (prose), geometry-correlated watching (stretch §7).
-Guide 2 chapter 24.
+chapter 24.
 family sweep (`family_sweep.py`, SEED_BASE 300 + i frozen, chosen before
 running with no criteria; draw guard turn-start >= 12 s is a DOCUMENTED
 deviation from the handoff's literal has-a-turn spec, applied identically to
@@ -181,8 +179,8 @@ factor-2 noise even for a systematic failure; horizonnet's straight bill is
 draw-dependent (2.4-12.7 m across draws, seed-7's 3.7 sits lucky-side of its
 distribution); recovery-cell sds (+-4-6 m) rival learned-tracker advantages,
 so any recovery claim needs the distributional form. Tables + raw per-draw
-records -> info/family_sweep.json. Guide chapters: guide.typ "One exam,
-twenty siblings"; Guide 2 ch. 25 first half.
+records -> info/family_sweep.json. Chapters: "One exam,
+twenty siblings"; ch. 25 first half.
 sigma head (`implementations/sigma_head.py` + `sigma_report.py`, TRAIN_SEED
 41 + VAL_HOLDOUT_SEED 777 frozen; deliberately UNREGISTERED instrumentation;
 parent horizonnet FROZEN, head trains on _build_pairs verbatim against NLL):
@@ -203,29 +201,29 @@ sigma the mid-silence/straight watch; HS-A4 quiet off-manifold (x0.89-1.10
 on bearing-only anisotropy and episodic silences — learned scatter does not
 know it left its training support). sigma -> P injection stays OUT of scope
 (ensnet boundary; would need its own pre-registration). Raw per-event
-records -> info/sigma_report.json. Guide chapters: guide.typ "The model's
-own error claim"; Guide 2 ch. 25 second half.
+records -> info/sigma_report.json. Chapters: "The model's
+own error claim"; ch. 25 second half.
 Dead ends (don't redo): CT process noise 0.05–3.0 (coast pinned at 7.5),
 Markov chain asymmetries, CT(ω̂) estimated-rate bank (turn NEES 5–11, out%
 ~30), seed-diversity ensembles as a published-P honesty source
 (ens-hnet/ens-snet entry above: an identifiable family gives members
 nothing to disagree about — PETS-style ensembles need ambiguity,
 trajectory sampling, bootstrap data and/or disagreement-seeking data
-collection to have signal at all). Full stories: `info/guide.typ`
+collection to have signal at all). Full stories: the write-up
 (KalmanNet / HorizonNet / SensorNet / ensnet chapters), mirrored in
 Guide 2.
-## Guide (typst) gotchas
+## Typst gotchas
 
 - No markdown pipe tables — they silently render as `|`-text. Native
-  `#table(...)` / `table.header(...)` in both guides.
+  `#table(...)` / `table.header(...)` in the documents.
 - Multi-letter units/names in math must be quoted: `$0.15 "rad/s"$`,
   `$mu_("CT+")$`, `$6 "cm"$`.
 - Lists: `+ *Bold.*` or `- *Bold*` — a `*` marker before bold text is a
   parse error.
 - `E_q[x]` swallows the bracket into the subscript — write `E_q [x]`.
 - A bare `tilde` in a table cell renders as the literal word — `$tilde$`.
-- After changing constants/code/figures: rerun `guide_figures.py`, then
-  recompile BOTH PDFs. Numbers live in both guides — re-derive custom cuts
+- After changing constants/code/figures: rerun the figure build script, then
+  recompile the PDFs. Numbers live in the write-up — re-derive custom cuts
   from the live log, never copy between documents (they have drifted).
 
 ## Style
@@ -238,8 +236,8 @@ W_MAX, ROT_JITTER_MAX in horizonnet.py; Q_GAIN, RES_BOUND, SURPRISE_TAU in
 sensornet.py; ENS_M, HNET/SNET_MEMBER_SEEDS, SPREAD_FLOOR/SPREAD_CAP in
 ensnet.py) are the tuning surface. Sweeps are throwaway scripts in /tmp
   — don't register sweep variants in the registry.
-- Prose lives in `info/` (guide.typ chapters, Guide 2.typ — same results
-  retold as a learning guide for a reader with no probability/ML background:
+- Prose lives in `info/` (the write-up chapters — same results
+   retold as a learning-oriented write-up for a reader with no probability/ML background:
   every term glossed at first use, paper background before repo content,
   reading_list.org, ensnet_plan.md — approved design for the pending
   ensemble-uncertainty trackers, not yet implemented), not in code
